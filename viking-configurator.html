@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>VIKING UGV — Mission Configurator</title>
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg:      #05070a;
+  --panel:   #0b0e12;
+  --border:  #1a2230;
+  --border2: #242e40;
+  --accent:  #c8a84b;
+  --active:  #4d9e55;
+  --text:    #d8dce4;
+  --muted:   #50607a;
+  --kitclr:  #3c4d28;
+}
+html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Rajdhani', sans-serif; user-select: none; -webkit-user-select: none; }
+
+#app { display: flex; height: 100vh; }
+
+/* ── VIEWPORT ── */
+#viewport { flex: 1; position: relative; overflow: hidden; }
+#canvas   { display: block; width: 100%; height: 100%; }
+
+.v-corner {
+  position: absolute; bottom: 18px; left: 18px;
+  font-family: 'Share Tech Mono', monospace; font-size: 10px;
+  color: var(--muted); letter-spacing: .07em; line-height: 1.8;
+  pointer-events: none;
+}
+.v-corner span { color: var(--accent); }
+
+.drag-hint {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+  font-family: 'Share Tech Mono', monospace; font-size: 10px;
+  color: var(--muted); letter-spacing: .15em;
+  transition: opacity .6s; pointer-events: none;
+}
+
+/* ── PANEL ── */
+#panel {
+  width: 310px; flex-shrink: 0;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+}
+
+.ph { padding: 22px 18px 16px; border-bottom: 1px solid var(--border); }
+.ph-eyebrow { font-size: 10px; letter-spacing: .22em; color: var(--accent); text-transform: uppercase; margin-bottom: 2px; }
+.ph-name    { font-size: 30px; font-weight: 700; letter-spacing: .06em; color: #fff; line-height: 1; }
+.ph-sub     { font-size: 11px; color: var(--muted); letter-spacing: .12em; margin-top: 3px; text-transform: uppercase; }
+.ph-line    { margin-top: 11px; display: flex; align-items: center; gap: 8px; }
+.ph-dot     { width: 6px; height: 6px; border-radius: 50%; background: var(--active); box-shadow: 0 0 6px var(--active); flex-shrink: 0; }
+.ph-tagline { font-size: 12px; color: var(--accent); letter-spacing: .07em; font-style: italic; }
+
+/* tabs */
+.tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.tab  { flex: 1; padding: 11px 8px; text-align: center; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; transition: all .18s; }
+.tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* scroll area */
+.pc { flex: 1; overflow-y: auto; padding: 14px; }
+.pc::-webkit-scrollbar { width: 3px; }
+.pc::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+.sec-label { font-size: 9px; letter-spacing: .22em; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; }
+
+/* mission cards */
+.mc-list { display: flex; flex-direction: column; gap: 7px; }
+.mc {
+  background: #0e1318; border: 1px solid var(--border); border-radius: 3px;
+  padding: 12px 14px; cursor: pointer; display: flex; align-items: center; gap: 12px;
+  transition: border-color .15s, background .15s; position: relative; overflow: hidden;
+}
+.mc::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--border); transition: background .2s; }
+.mc.active { border-color: var(--accent); background: #141b10; }
+.mc.active::before { background: var(--accent); }
+.mc:hover:not(.active) { border-color: var(--border2); background: #10141a; }
+.mc-icon  { font-size: 20px; width: 26px; text-align: center; flex-shrink: 0; }
+.mc-body  { flex: 1; min-width: 0; }
+.mc-name  { font-size: 13px; font-weight: 600; letter-spacing: .05em; color: #fff; }
+.mc-desc  { font-size: 10px; color: var(--muted); margin-top: 2px; letter-spacing: .03em; }
+.mc-chk   { width: 17px; height: 17px; border: 1.5px solid var(--border2); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; transition: all .2s; flex-shrink: 0; }
+.mc.active .mc-chk { background: var(--accent); border-color: var(--accent); color: #000; font-weight: 700; }
+
+/* toggles */
+.tg-list { display: flex; flex-direction: column; gap: 5px; }
+.tg-item { display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; background: #0e1318; border: 1px solid var(--border); border-radius: 3px; cursor: pointer; transition: border-color .15s; gap: 10px; }
+.tg-item:hover { border-color: var(--border2); }
+.tg-text { flex: 1; }
+.tg-name { font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.tg-sub  { font-size: 10px; color: var(--muted); margin-top: 1px; }
+.sw { width: 34px; height: 18px; background: #1a2030; border-radius: 9px; position: relative; transition: background .2s; flex-shrink: 0; }
+.sw::after { content: ''; position: absolute; width: 12px; height: 12px; background: var(--muted); border-radius: 50%; top: 3px; left: 3px; transition: all .2s; }
+.tg-item.on .sw { background: rgba(77,158,85,.25); }
+.tg-item.on .sw::after { background: var(--active); left: 19px; }
+
+/* footer */
+.pf { border-top: 1px solid var(--border); padding: 11px 16px; flex-shrink: 0; }
+.pf-label  { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: var(--muted); letter-spacing: .1em; margin-bottom: 3px; }
+.pf-active { font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: .1em; text-transform: uppercase; }
+
+/* scanline */
+@keyframes sl { 0%{transform:translateY(-4px)} 100%{transform:translateY(100vh)} }
+.scanline { position:fixed; top:0; left:0; right:0; height:2px; background:linear-gradient(90deg,transparent,rgba(200,168,75,.06),transparent); pointer-events:none; animation:sl 5s linear infinite; z-index:99; }
+
+/* loading */
+#loading { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; z-index:200; transition:opacity .7s; }
+.ld-inner { text-align:center; }
+.ld-logo  { font-size:36px; font-weight:700; letter-spacing:.2em; color:var(--accent); }
+.ld-sub   { font-family:'Share Tech Mono',monospace; font-size:11px; color:var(--muted); letter-spacing:.18em; margin-top:6px; }
+@keyframes blink { 0%,100%{opacity:.3} 50%{opacity:1} }
+.ld-dot { display:inline-block; animation:blink 1.2s infinite; }
+.ld-dot:nth-child(2){animation-delay:.2s} .ld-dot:nth-child(3){animation-delay:.4s}
+
+/* kit counter badge */
+.kit-count { font-family:'Share Tech Mono',monospace; font-size:9px; color:var(--muted); margin-top:2px; letter-spacing:.08em; }
+.kit-count span { color:var(--accent); }
+
+/* responsive: narrow screens */
+@media(max-width:700px){
+  #panel { width:260px; }
+  .ph-name { font-size:24px; }
+}
+</style>
+</head>
+<body>
+
+<div class="scanline"></div>
+
+<div id="loading">
+  <div class="ld-inner">
+    <div class="ld-logo">VIKING</div>
+    <div class="ld-sub">INITIALIZING CONFIGURATOR<span class="ld-dot">.</span><span class="ld-dot">.</span><span class="ld-dot">.</span></div>
+  </div>
+</div>
+
+<div id="app">
+  <div id="viewport">
+    <canvas id="canvas"></canvas>
+    <div class="drag-hint" id="dragHint">DRAG TO ORBIT &nbsp;·&nbsp; PINCH TO ZOOM</div>
+    <div class="v-corner">
+      <div>IDV USA &nbsp;//&nbsp; VIKING UGV</div>
+      <div id="coordDisplay"><span>AZ</span> 045° &nbsp;<span>EL</span> 30° &nbsp;<span>DIST</span> 8.5M</div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div class="ph">
+      <div class="ph-eyebrow">IDV USA — Unmanned Systems</div>
+      <div class="ph-name">VIKING</div>
+      <div class="ph-sub">Multi-Domain Tactical UGV</div>
+      <div class="ph-line"><div class="ph-dot"></div><div class="ph-tagline">One Platform. Every Mission.</div></div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" id="tab-mission" onclick="switchTab('mission')">Mission Sets</div>
+      <div class="tab"        id="tab-custom"  onclick="switchTab('custom')">Custom Build</div>
+    </div>
+
+    <div class="pc" id="pc-mission">
+      <div class="sec-label">Pre-Configured Kits</div>
+      <div class="mc-list" id="missionList"></div>
+    </div>
+
+    <div class="pc" id="pc-custom" style="display:none">
+      <div class="sec-label">Individual Components</div>
+      <div class="tg-list" id="toggleList"></div>
+    </div>
+
+    <div class="pf">
+      <div class="pf-label">ACTIVE CONFIGURATION</div>
+      <div class="pf-active" id="activeLabel">Base Platform</div>
+      <div class="kit-count" id="kitCount">0 kits installed</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════
+//  DATA
+// ═══════════════════════════════════════════════
+const MISSIONS = [
+  { id:'base',      name:'Base Platform',     icon:'⬛', desc:'Clean slate — unmodified Viking',                     kits:[] },
+  { id:'isr',       name:'ISR / Recon',        icon:'📡', desc:'EO/IR mast · SIGINT · Wide-area surveillance',       kits:['mast','sigint','dome'] },
+  { id:'casevac',   name:'CASEVAC',            icon:'🏥', desc:'Medical bay · Litter carry · MEDEVAC support',       kits:['medbay','ramp'] },
+  { id:'cuas',      name:'C-UAS · Bullfrog',   icon:'🎯', desc:'Counter-UAS · Coyote intercept · Point defense',     kits:['turretring','bullfrog'] },
+  { id:'logistics', name:'Logistics Support',  icon:'📦', desc:'Cargo container · Resupply · Forward sustainment',   kits:['container','straps'] },
+];
+
+const COMPONENTS = [
+  { id:'mast',       name:'ISR Mast',           sub:'EO/IR · Telescoping sensor mast' },
+  { id:'sigint',     name:'SIGINT Antennas',     sub:'Electronic warfare / RF collection' },
+  { id:'dome',       name:'360° Sensor Dome',    sub:'Optical / LiDAR full coverage' },
+  { id:'medbay',     name:'Medical Bay',         sub:'CASEVAC litter system' },
+  { id:'ramp',       name:'Loading Ramp',        sub:'Fold-out rear patient access' },
+  { id:'turretring', name:'Turret Ring',          sub:'Crew-served weapon mount' },
+  { id:'bullfrog',   name:'Bullfrog Launcher',   sub:'Coyote Block 3 UAS intercept' },
+  { id:'container',  name:'Cargo Container',     sub:'ISO-compatible payload bay' },
+  { id:'straps',     name:'Cargo Securing Kit',  sub:'Tie-down rails and strap system' },
+];
+
+// ═══════════════════════════════════════════════
+//  STATE
+// ═══════════════════════════════════════════════
+let activeKits    = new Set();
+let activeMission = 'base';
+let currentTab    = 'mission';
+
+// ═══════════════════════════════════════════════
+//  THREE.JS SETUP
+// ═══════════════════════════════════════════════
+const canvas   = document.getElementById('canvas');
+const viewport = document.getElementById('viewport');
+
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type    = THREE.PCFSoftShadowMap;
+renderer.toneMapping          = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure  = 1.15;
+renderer.setClearColor(0x05070a);
+
+const scene  = new THREE.Scene();
+scene.fog    = new THREE.FogExp2(0x05070a, 0.035);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+
+// ── LIGHTS ──────────────────────────────────────
+const amb = new THREE.AmbientLight(0x253040, 1.6);
+scene.add(amb);
+
+const key = new THREE.DirectionalLight(0xfff4dc, 2.8);
+key.position.set(5, 8, 4);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+key.shadow.camera.near = 0.5; key.shadow.camera.far = 25;
+[-6,6,-6,6].forEach((v,i) => {
+  if (i<2) key.shadow.camera.left = -6, key.shadow.camera.right = 6;
+  else      key.shadow.camera.top  =  6, key.shadow.camera.bottom = -6;
+});
+key.shadow.camera.left = -7; key.shadow.camera.right = 7;
+key.shadow.camera.top  =  7; key.shadow.camera.bottom = -7;
+scene.add(key);
+
+const fill = new THREE.DirectionalLight(0x304870, 0.9);
+fill.position.set(-4, 3, -3);
+scene.add(fill);
+
+const rim = new THREE.DirectionalLight(0xc8a84b, 1.4);
+rim.position.set(0, 4, -6);
+scene.add(rim);
+
+// ── MATERIALS ───────────────────────────────────
+const MAT = {
+  base:    new THREE.MeshStandardMaterial({ color:0x2c3424, roughness:.88, metalness:.30 }),
+  dark:    new THREE.MeshStandardMaterial({ color:0x181c16, roughness:.92, metalness:.18 }),
+  track:   new THREE.MeshStandardMaterial({ color:0x141814, roughness:.96, metalness:.10 }),
+  accent:  new THREE.MeshStandardMaterial({ color:0xc8a84b, roughness:.45, metalness:.72 }),
+  kit:     new THREE.MeshStandardMaterial({ color:0x3c4d28, roughness:.82, metalness:.38 }),
+  grey:    new THREE.MeshStandardMaterial({ color:0x3a4050, roughness:.70, metalness:.55 }),
+  med:     new THREE.MeshStandardMaterial({ color:0x8a1a1a, roughness:.80, metalness:.15 }),
+  white:   new THREE.MeshStandardMaterial({ color:0xcccccc, roughness:.72, metalness:.10 }),
+};
+
+// ── HELPERS ─────────────────────────────────────
+function mesh(geo, mat, px=0, py=0, pz=0, rx=0, ry=0, rz=0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(px,py,pz); m.rotation.set(rx,ry,rz);
+  m.castShadow = true; m.receiveShadow = true;
+  return m;
+}
+const B = (w,h,d,mat,...rest) => mesh(new THREE.BoxGeometry(w,h,d), mat, ...rest);
+const C = (rt,rb,h,mat,px=0,py=0,pz=0,rx=0,ry=0,s=8) => {
+  const m = mesh(new THREE.CylinderGeometry(rt,rb,h,s), mat, px,py,pz, rx,ry,0);
+  return m;
+};
+const S = (r,mat,px=0,py=0,pz=0) => mesh(new THREE.SphereGeometry(r,16,12), mat, px,py,pz);
+
+// ── GROUND ──────────────────────────────────────
+const gnd = mesh(new THREE.PlaneGeometry(40,40), new THREE.MeshStandardMaterial({color:0x090c09,roughness:1}));
+gnd.rotation.x = -Math.PI/2; gnd.position.y = -0.64; scene.add(gnd);
+const grid = new THREE.GridHelper(24,48, 0x18231a, 0x111811);
+grid.position.y = -0.636; scene.add(grid);
+
+// ── VIKING BASE ──────────────────────────────────
+const viking = new THREE.Group(); scene.add(viking);
+
+// Hull
+viking.add(B(2.1, .46, 4.1, MAT.base, 0, 0, 0));
+viking.add(B(2.1, .07, 4.1, MAT.dark, 0, .265, 0));          // top plate
+viking.add(B(.32, .13, 4.1, MAT.dark, 0,  .33, 0));           // spine
+viking.add(B(1.65,.38, 1.25, MAT.base, 0, .42, -1.1));        // cab
+viking.add(B(1.65,.06, 1.25, MAT.dark, 0, .61, -1.1));        // cab roof
+viking.add(B(.28, .22, .18, MAT.grey, 0, .72,-1.38));         // sensor block
+viking.add(B(2.0, .20, .18, MAT.base, 0,  0, -2.14));         // front skirt
+viking.add(B(2.0, .20, .18, MAT.base, 0,  0,  2.14));         // rear skirt
+// tow hooks
+[-.7,.7].forEach(x=>viking.add(B(.06,.12,.22,MAT.accent, x,.02,-2.22)));
+
+// Tracks
+[-1.18,1.18].forEach(x=>{
+  viking.add(B(.34, .44, 4.35, MAT.track, x, -.01, 0));
+  viking.add(B(.3,  .08, 4.05, MAT.dark,  x,  .22, 0));       // guard
+  viking.add(C(.21,.21,.3, MAT.dark, x,-.01,-1.95, Math.PI/2)); // sprocket F
+  viking.add(C(.19,.19,.3, MAT.dark, x,-.03, 1.95, Math.PI/2)); // idler R
+  [-1.15,-.38,.38,1.15].forEach(z=>
+    viking.add(C(.16,.16,.28, MAT.base, x,-.06,z, Math.PI/2))
+  );
+});
+
+// Cab detail
+viking.add(C(.06,.06,.17, MAT.dark, -.5,.55,-1.52, 0,0));
+viking.add(C(.06,.06,.14, MAT.dark,  .5,.55,-1.52, 0,0));
+
+// ─ KIT GROUPS ───────────────────────────────────
+const KITS = {};
+
+// MAST
+const mastG = new THREE.Group(); mastG.visible=false;
+mastG.add(C(.13,.15,.22, MAT.kit,  0,.37,  1.25));
+mastG.add(C(.08,.10,1.45, MAT.kit, 0,1.14, 1.25));
+mastG.add(C(.06,.08, .42, MAT.grey,0,1.96, 1.25));
+mastG.add(S(.15, MAT.grey, 0,2.32,1.25));
+mastG.add(B(.20,.13,.07, MAT.dark, 0,2.34,1.32));
+viking.add(mastG); KITS.mast = mastG;
+
+// SIGINT
+const sigG = new THREE.Group(); sigG.visible=false;
+[-.72,.72].forEach(x=>{
+  sigG.add(C(.03,.03,.95,MAT.grey, x,.74,.55));
+  sigG.add(B(.20,.04,.04,MAT.dark, x,1.22,.55));
+  sigG.add(C(.04,.04,.12,MAT.grey, x,1.14,.55));
+});
+viking.add(sigG); KITS.sigint = sigG;
+
+// DOME
+const domeG = new THREE.Group(); domeG.visible=false;
+domeG.add(C(.19,.21,.09, MAT.kit, .65,.33,.65));
+domeG.add(S(.19, MAT.grey, .65,.45,.65));
+viking.add(domeG); KITS.dome = domeG;
+
+// MEDBAY
+const medG = new THREE.Group(); medG.visible=false;
+medG.add(B(1.76,.56,2.45, MAT.kit, 0,.53, .72));
+medG.add(B(1.76,.05,2.45, MAT.dark,0,.815,.72));
+// Cross
+medG.add(B(.08,.42,.08, MAT.med, 0,.58,1.1));
+medG.add(B(.42,.08,.08, MAT.med, 0,.58,1.1));
+medG.add(B(.08,.42,.08, MAT.med, 0,.58,-.3));
+medG.add(B(.42,.08,.08, MAT.med, 0,.58,-.3));
+viking.add(medG); KITS.medbay = medG;
+
+// RAMP
+const rampG = new THREE.Group(); rampG.visible=false;
+rampG.add(B(1.55,.07,.85, MAT.kit,  0,.27,2.35));
+rampG.add(B(1.55,.07,.12, MAT.dark, 0,.31,1.88));
+[-.65,.65].forEach(x=>rampG.add(B(.08,.07,.85,MAT.dark, x,.27,2.35)));
+viking.add(rampG); KITS.ramp = rampG;
+
+// TURRET RING
+const ringG = new THREE.Group(); ringG.visible=false;
+ringG.add(C(.40,.40,.11, MAT.dark,0,.36,-.28));
+ringG.add(C(.33,.33,.13, MAT.kit, 0,.38,-.28));
+viking.add(ringG); KITS.turretring = ringG;
+
+// BULLFROG
+const bfG = new THREE.Group(); bfG.visible=false;
+bfG.add(B(.68,.44,.82, MAT.kit,  0,.72,-.28));
+bfG.add(B(.68,.08,.82, MAT.dark, 0,.93,-.28));
+// Launch rails
+[-.24,.24].forEach(x=>{
+  bfG.add(C(.057,.057,.78,MAT.dark, x,.87,-.74, Math.PI/2-.18,0));
+  bfG.add(C(.025,.025,.78,MAT.grey, x,.87,-.74, Math.PI/2-.18,0)); // inner bore
+});
+bfG.add(B(.04,.32,.08,MAT.dark,0,.80,-.28));  // traverse cylinder hint
+viking.add(bfG); KITS.bullfrog = bfG;
+
+// CONTAINER
+const ctnG = new THREE.Group(); ctnG.visible=false;
+ctnG.add(B(1.78,.88,2.85, MAT.kit,  0,.74,.38));
+ctnG.add(B(1.78,.05,2.85, MAT.dark, 0,1.18,.38));
+[-.87,.87].forEach(x=>ctnG.add(B(.05,.88,2.85,MAT.dark,x,.74,.38)));
+ctnG.add(B(1.78,.88,.05, MAT.dark, 0,.74,-.74)); // rear door hint
+viking.add(ctnG); KITS.container = ctnG;
+
+// STRAPS
+const strpG = new THREE.Group(); strpG.visible=false;
+[-.55,.55].forEach(x=>[-.55,.55].forEach(z=>
+  strpG.add(B(.04,.04,1.5,MAT.accent,x,1.19,z))
+));
+viking.add(strpG); KITS.straps = strpG;
+
+// ─ ORBIT STATE ──────────────────────────────────
+const orb = {
+  theta: .55, phi: 1.05, radius: 8.5,
+  target: new THREE.Vector3(0,.22,0),
+  drag:false, lx:0, ly:0, lpd:0
+};
+
+function camUpdate() {
+  const {theta,phi,radius,target} = orb;
+  camera.position.set(
+    target.x + radius*Math.sin(phi)*Math.sin(theta),
+    target.y + radius*Math.cos(phi),
+    target.z + radius*Math.sin(phi)*Math.cos(theta)
+  );
+  camera.lookAt(target);
+  const az = ((theta*180/Math.PI)%360+360)%360;
+  const el = 90 - phi*180/Math.PI;
+  document.getElementById('coordDisplay').innerHTML =
+    `<span>AZ</span> ${az.toFixed(0).padStart(3,'0')}° &nbsp;<span>EL</span> ${Math.max(0,el).toFixed(0).padStart(2,'0')}° &nbsp;<span>DIST</span> ${radius.toFixed(1)}M`;
+}
+
+let hintGone=false;
+function hideHint(){ if(!hintGone){ document.getElementById('dragHint').style.opacity='0'; hintGone=true; } }
+
+// Mouse
+canvas.addEventListener('mousedown', e=>{ orb.drag=true; orb.lx=e.clientX; orb.ly=e.clientY; hideHint(); });
+window.addEventListener('mousemove', e=>{
+  if(!orb.drag) return;
+  orb.theta -= (e.clientX-orb.lx)*.006; orb.lx=e.clientX;
+  orb.phi = Math.max(.08,Math.min(1.5, orb.phi+(e.clientY-orb.ly)*.006)); orb.ly=e.clientY;
+  camUpdate();
+});
+window.addEventListener('mouseup', ()=>{ orb.drag=false; });
+canvas.addEventListener('wheel', e=>{ orb.radius=Math.max(3,Math.min(15,orb.radius+e.deltaY*.012)); camUpdate(); });
+
+// Touch
+canvas.addEventListener('touchstart', e=>{ e.preventDefault(); hideHint();
+  if(e.touches.length===1){ orb.drag=true; orb.lx=e.touches[0].clientX; orb.ly=e.touches[0].clientY; }
+  else if(e.touches.length===2){ orb.drag=false; orb.lpd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY); }
+},{ passive:false });
+canvas.addEventListener('touchmove', e=>{ e.preventDefault();
+  if(e.touches.length===1&&orb.drag){
+    orb.theta -= (e.touches[0].clientX-orb.lx)*.006; orb.lx=e.touches[0].clientX;
+    orb.phi=Math.max(.08,Math.min(1.5,orb.phi+(e.touches[0].clientY-orb.ly)*.006)); orb.ly=e.touches[0].clientY;
+    camUpdate();
+  } else if(e.touches.length===2){
+    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+    orb.radius=Math.max(3,Math.min(15,orb.radius+(orb.lpd-d)*.028)); orb.lpd=d; camUpdate();
+  }
+},{ passive:false });
+canvas.addEventListener('touchend', ()=>{ orb.drag=false; });
+
+// ─ KIT ANIMATION ────────────────────────────────
+const anims = {};
+
+function setKit(id, on) {
+  const g = KITS[id]; if(!g) return;
+  if(on){ g.visible=true; g.scale.setScalar(.001); }
+  anims[id] = { g, target: on?1:0 };
+}
+
+function tickAnims(dt) {
+  Object.keys(anims).forEach(id=>{
+    const a = anims[id];
+    const cur = a.g.scale.x;
+    const ns  = THREE.MathUtils.lerp(cur, a.target, dt*9);
+    a.g.scale.setScalar(ns);
+    if(a.target===0 && ns<.005){ a.g.visible=false; a.g.scale.setScalar(0); delete anims[id]; }
+    else if(a.target===1 && ns>.995){ a.g.scale.setScalar(1); delete anims[id]; }
+  });
+}
+
+function applyKits(newKits) {
+  const ns = new Set(newKits);
+  activeKits.forEach(id=>{ if(!ns.has(id)) setKit(id,false); });
+  ns.forEach(id=>{ if(!activeKits.has(id)) setKit(id,true); });
+  activeKits = ns;
+  updateFooter();
+}
+
+function updateFooter() {
+  const n = activeKits.size;
+  document.getElementById('kitCount').innerHTML =
+    `<span>${n}</span> kit${n!==1?'s':''} installed`;
+}
+
+// ─ UI ───────────────────────────────────────────
+function buildMissionCards() {
+  const el = document.getElementById('missionList'); el.innerHTML='';
+  MISSIONS.forEach(m=>{
+    const d = document.createElement('div');
+    d.className = 'mc' + (m.id===activeMission?' active':'');
+    d.innerHTML  = `<div class="mc-icon">${m.icon}</div>
+      <div class="mc-body"><div class="mc-name">${m.name}</div><div class="mc-desc">${m.desc}</div></div>
+      <div class="mc-chk">${m.id===activeMission?'✓':''}</div>`;
+    d.addEventListener('click',()=>selectMission(m.id));
+    el.appendChild(d);
+  });
+}
+
+function buildToggles() {
+  const el = document.getElementById('toggleList'); el.innerHTML='';
+  COMPONENTS.forEach(c=>{
+    const on = activeKits.has(c.id);
+    const d  = document.createElement('div');
+    d.className = 'tg-item'+(on?' on':'');
+    d.innerHTML = `<div class="tg-text"><div class="tg-name">${c.name}</div><div class="tg-sub">${c.sub}</div></div><div class="sw"></div>`;
+    d.addEventListener('click',()=>{
+      activeMission='custom';
+      if(activeKits.has(c.id)){ activeKits.delete(c.id); setKit(c.id,false); d.classList.remove('on'); }
+      else                     { activeKits.add(c.id);   setKit(c.id,true);  d.classList.add('on');    }
+      document.getElementById('activeLabel').textContent = 'Custom Build';
+      buildMissionCards();
+      updateFooter();
+    });
+    el.appendChild(d);
+  });
+}
+
+function selectMission(id) {
+  activeMission = id;
+  const m = MISSIONS.find(x=>x.id===id);
+  applyKits(m.kits);
+  document.getElementById('activeLabel').textContent = m.name;
+  buildMissionCards();
+  if(currentTab==='custom') buildToggles();
+}
+
+function switchTab(tab) {
+  currentTab=tab;
+  document.getElementById('tab-mission').className='tab'+(tab==='mission'?' active':'');
+  document.getElementById('tab-custom').className ='tab'+(tab==='custom'?' active':'');
+  document.getElementById('pc-mission').style.display=tab==='mission'?'':'none';
+  document.getElementById('pc-custom').style.display =tab==='custom' ?'':'none';
+  if(tab==='custom') buildToggles();
+}
+
+// ─ RESIZE ───────────────────────────────────────
+function onResize() {
+  const w=viewport.clientWidth, h=viewport.clientHeight;
+  renderer.setSize(w,h);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', onResize); onResize(); camUpdate();
+
+// ─ RENDER LOOP ──────────────────────────────────
+let lastT = performance.now();
+let autoSpin = true, spinIdle = 0;
+
+['mousedown','touchstart'].forEach(ev=>
+  canvas.addEventListener(ev, ()=>{ autoSpin=false; spinIdle=0; })
+);
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now-lastT)/1000, .05); lastT=now;
+
+  if(!autoSpin){ spinIdle+=dt; if(spinIdle>6) autoSpin=true; }
+  if(autoSpin && !orb.drag){ orb.theta+=dt*.16; camUpdate(); }
+
+  tickAnims(dt);
+  renderer.render(scene,camera);
+}
+
+// ─ BOOT ─────────────────────────────────────────
+buildMissionCards();
+buildToggles();
+
+setTimeout(()=>{
+  const ld=document.getElementById('loading');
+  ld.style.opacity='0';
+  setTimeout(()=>ld.style.display='none',700);
+  requestAnimationFrame(animate);
+}, 900);
+</script>
+</body>
+</html>
