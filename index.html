@@ -65,7 +65,7 @@ scene.add(new THREE.GridHelper(40, 80, 0x1a261a, 0x121812));
 
 // Load
 const draco = new THREE.DRACOLoader();
-draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.4.1/');
+draco.setDecoderPath('https://www.gstatic.com/draco/v1/decoders/');
 const loader = new THREE.GLTFLoader();
 loader.setDRACOLoader(draco);
 
